@@ -24,7 +24,7 @@ jobs:
       - run: pip install -q numpy scipy pillow requests
       - name: Bring back the last good data
         run: git fetch -q --depth 1 origin data && mkdir -p out && git --work-tree=out checkout -q FETCH_HEAD -- . && git reset -q || mkdir -p out
-      - run: python tools/build_data.py out
+      - run: rm -f out/*.npz out/*_raw.json && python tools/build_data.py out
       - name: Publish to the data branch
         run: |
           cd out && rm -rf .git && git init -q -b data && git add -A

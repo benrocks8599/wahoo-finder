@@ -1,22 +1,32 @@
-"""Builds the data files the phone app reads: weedlines (daily) and bottom structure (weekly)."""
-import io, json, os, sys, time
+"""Finds floating weedlines in the newest satellite passes and writes weed.png and weed.json.
+
+Source: University of South Florida floating algae index, served by NOAA AOML. Pixels are about 0.9 nm.
+Weed shows as a pixel whose index stands well above the clear water around it. Comparing with the
+neighborhood removes sun glare and haze, which raise the index over wide areas.
+
+weed.png, on the app's scoring grid:  R = strength above background, G = 255 where weed was detected,
+B = age in days of the newest clear view (255 = no clear view in the last few days).
+"""
+import json, os, sys, time, warnings
 import numpy as np, requests
 from PIL import Image
 from scipy import ndimage as nd
 
 OUT = sys.argv[1]
-LAT0, LAT1, LON0, LON1 = 24.3, 31.0, -84.5, -78.9          # same box as the app's map
-W, H = 374, 450                                            # the app's scoring grid
+HERE = os.path.dirname(os.path.abspath(__file__))
+LAT0, LAT1, LON0, LON1 = 24.3, 31.0, -84.5, -78.9
+W, H, DAYS = 374, 450, 4
 AOML = 'https://cwcgom.aoml.noaa.gov/erddap/griddap/noaa_aoml_atlantic_oceanwatch_AFAI_1D'
 UA = {'User-Agent': 'wahoo-finder data job (github.com/benrocks8599/wahoo-finder)'}
+warnings.simplefilter('ignore')
 
 
-def get(url, tries=4, **kw):
+def get(url, tries=4):
     for k in range(tries):
         try:
-            r = requests.get(url, headers=UA, timeout=120, **kw)
+            r = requests.get(url, headers=UA, timeout=120)
             if r.ok:
-                return r
+                return r.text
             print('  ', r.status_code, url[:110])
         except requests.RequestException as e:
             print('  ', type(e).__name__, url[:110])
@@ -25,7 +35,7 @@ def get(url, tries=4, **kw):
 
 
 def day(t):
-    rows = get(f'{AOML}.csv0?AFAI[({t}):1:({t})][({LAT0}):1:({LAT1})][({LON0}):1:({LON1})]', tries=3).text.split('\n')
+    rows = get(f'{AOML}.csv0?AFAI[({t}):1:({t})][({LAT0}):1:({LAT1})][({LON0}):1:({LON1})]', 3).split('\n')
     a = np.array([[float(x or 'nan') for x in r.split(',')[1:]] for r in rows if r])
     lat, lon = np.unique(a[:, 0]), np.unique(a[:, 1])
     g = np.full((len(lat), len(lon)), np.nan, np.float32)
@@ -33,12 +43,63 @@ def day(t):
     return lat, lon, g
 
 
-def sample(dates, name):
-    d = {}
-    for t in dates:
-        lat, lon, g = day(t + 'T12:00:00Z'); d[t] = g
-        print(t, 'seen %.0f%%' % (100 * np.isfinite(g).mean()))
-    np.savez_compressed(f'{OUT}/{name}.npz', lat=lat, lon=lon, **d)
+def median(a, n=31):
+    v = np.lib.stride_tricks.sliding_window_view(np.pad(a, n // 2, constant_values=np.nan), (n, n))
+    return np.array([np.nanmedian(r.reshape(r.shape[0], -1)[:, ::7], axis=1) for r in v])
 
 
-sample([f'2026-06-{k:02d}' for k in range(10, 20)], 'june')
+def detect(g, depth):
+    """depth in feet, 0 on land. Returns anomaly, weed mask, clear mask."""
+    ok = np.isfinite(g) & (g < .0039)                       # .004 is the product's ceiling: cloud edges and land
+    f = np.where(ok, g, np.nan)
+    an = f - median(f)
+    noise = median(np.abs(an)) * 1.48
+    shore = nd.binary_dilation(depth <= 0, iterations=2)
+    w = ok & (an > np.maximum(5e-4, 5 * noise)) & (depth > 80) & ~shore & (nd.uniform_filter(ok * 1., 31) > .08)
+    lab, n = nd.label(w, np.ones((3, 3)))
+    size = nd.sum(w, lab, range(n + 1))
+    return an, w & (size[lab] >= 2), ok                     # single pixels are mostly noise
+
+
+def app_depth():
+    b = np.array(Image.open(HERE + '/../water.png').convert('RGB'))[:, :, 2].astype(float) * 5
+    y = ((np.arange(H) + .5) * b.shape[0] / H).astype(int)
+    x = ((np.arange(W) + .5) * b.shape[1] / W).astype(int)
+    return b[y][:, x]
+
+
+def main():
+    glat = LAT1 - (np.arange(H) + .5) * (LAT1 - LAT0) / H
+    glon = LON0 + (np.arange(W) + .5) * (LON1 - LON0) / W
+    depth = app_depth()
+    R, G, B = np.zeros((H, W)), np.zeros((H, W)), np.full((H, W), 255.)
+    times = get(AOML + f'.csv0?time[last-{DAYS - 1}:1:last]').split()[::-1]
+    newest = np.datetime64(times[0][:10]); views = []
+    for t in times:
+        try:
+            lat, lon, g = day(t)
+        except RuntimeError as e:
+            print(e); continue
+        g = g[np.abs(lat[:, None] - glat).argmin(0)][:, np.abs(lon[:, None] - glon).argmin(0)]
+        an, w, ok = detect(g, depth)
+        age = int((newest - np.datetime64(t[:10])).astype(int))
+        new = ok & (B == 255)                               # the newest clear look wins
+        R[new] = np.clip(np.nan_to_num(an[new]) / .003 * 255, 0, 255); G[new] = 255 * w[new]; B[new] = age
+        off = depth > 80
+        views.append(dict(day=t[:10], clear=round(float((ok & off).sum() / off.sum()), 3), weed=int(w.sum())))
+        print(views[-1])
+    lab, n = nd.label(G > 0, np.ones((3, 3)))
+    lines = []
+    for i, sl in enumerate(nd.find_objects(lab), 1):
+        yy, xx = np.nonzero(lab == i)
+        k = R[yy, xx].argmax()
+        length = np.hypot((yy.max() - yy.min()) * 60 * (LAT1 - LAT0) / H, (xx.max() - xx.min()) * 53 * (LON1 - LON0) / W)
+        lines.append([round(float(glat[yy[k]]), 4), round(float(glon[xx[k]]), 4), round(float(length), 1), len(yy), int(B[yy[k], xx[k]]), int(R[yy[k], xx[k]])])
+    lines.sort(key=lambda l: -l[3])
+    Image.fromarray(np.dstack([R, G, B]).round().astype(np.uint8)).save(OUT + '/weed.png', optimize=True)
+    json.dump(dict(newest=str(newest), made=time.strftime('%Y-%m-%dT%H:%MZ', time.gmtime()), views=views, lines=lines[:400]), open(OUT + '/weed.json', 'w'), separators=(',', ':'))
+    print('newest', newest, 'patches', len(lines), 'pixels', int((G > 0).sum()), 'seen %.0f%%' % (100 * (B[depth > 80] < 255).mean()))
+
+
+if __name__ == '__main__':
+    main()
