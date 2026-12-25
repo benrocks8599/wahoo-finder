@@ -60,7 +60,7 @@ const WM = (() => {
   // Weights start at the research values (1) and move only as far as your own trips justify.
   function learn(trips) {
     const own = trips.filter(t => t.kind !== 'heard' && t.f && t.base), K = G.length + 1;
-    if (!own.length) return { n: 0, w: { ...ONE }, b: 0 };
+    if (!own.length) return { n: 0, w: { ...ONE }, seen: { ...ONE }, b: 0 };
     const X = own.map(t => { const v = vec(t.f); return [1, ...G.map(g => v[g])]; }), off = own.map(t => logit(t.base)), y = own.map(t => +hit(t));
     const m = [0, ...G.map(() => 1)], s2 = [1.5 ** 2, ...G.map(() => .25)]; let th = [...m];
     for (let it = 0; it < 30; it++) {
@@ -70,7 +70,9 @@ const WM = (() => {
       const d = Array(K).fill(0); for (let i = K - 1; i >= 0; i--) { let v = g[i]; for (let j = i + 1; j < K; j++) v -= H[i][j] * d[j]; d[i] = v / H[i][i]; }
       const big = Math.max(...d.map(Math.abs)), step = big > 1 ? 1 / big : 1; th = th.map((v, i) => v + step * d[i]); if (big < 1e-6) break;
     }
-    return { n: own.length, b: th[0], w: Object.fromEntries(G.map((g, i) => [g, Math.max(0, Math.min(2.5, th[i + 1]))])) };
+    // seen: what the trips suggest. w: what the score uses, unchanged below MIN_TRIPS and held to 25% after that.
+    const seen = Object.fromEntries(G.map((g, i) => [g, Math.max(0, Math.min(2.5, th[i + 1]))]));
+    return { n: own.length, b: th[0], seen, w: own.length < MIN_TRIPS ? { ...ONE } : Object.fromEntries(G.map(g => [g, Math.max(.75, Math.min(1.25, seen[g]))])) };
   }
   // How the trip log changes one place on one day. Only trips before that day count.
   function reports(trips, lat, lon, ms, base, L) {
@@ -88,13 +90,17 @@ const WM = (() => {
     if (n) f.recent = Math.max(.5, Math.min(4, ((w + 5 * base) / (n + 5) / base) ** .56));
     if (bait) f.bait = 1.2;
     if (den > 0) f.local = Math.max(.5, Math.min(2.5, Math.exp(num / (den + 1 / .36))));
-    return { f, n, w };
+    let t = 1; for (const k in f) t *= f[k];
+    return { f: n || den > 0 ? { trips: Math.max(1 / TRIP_CAP, Math.min(TRIP_CAP, t)) } : {}, n, w };
   }
+  // The forecast comes from ocean data. Logged trips can only nudge it: everything they say about a place
+  // is held to 1.25 times the odds either way, about 4 points.
+  const TRIP_CAP = 1.25, MIN_TRIPS = 30;
   const score = lo => 50 + 12 * (lo - logit(AVG)) / Math.LN2;
   // Hour of day: captains' rules, not tested on catches. Minutes are local clock time.
   const ramp = (m, a, b, e) => Math.max(0, Math.min(1, (m - a + e) / e, (b + e - m) / e));
   const hour = (m, up, dn, tides) => ({ light: 1 + .3 * ramp(m, up - 45, up + 75, 30) + .15 * ramp(m, dn - 60, dn + 20, 30), tide: 1 + .1 * Math.max(0, ...tides.map(t => ramp(m, t - 45, t + 45, 45))) });
   const lodds = (base, f, w = ONE) => { let v = logit(base); for (const k in f) v += Math.log(f[k]) * (w[ALIAS[k] || k] ?? 1); return v; };
-  return { AVG, BASE, C, CLOUD, G, ALIAS, ONE, region, curve, phase, factors, baseOf, nm, bearing, learn, reports, score, hour, lodds, logit, hit };
+  return { AVG, BASE, C, CLOUD, G, ALIAS, ONE, region, curve, phase, factors, baseOf, nm, bearing, learn, reports, MIN_TRIPS, score, hour, lodds, logit, hit };
 })();
 if (typeof module !== 'undefined') module.exports = WM;

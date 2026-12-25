@@ -81,7 +81,7 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;text-deco
 .pad{padding-block:22px}.stats{display:flex;flex-wrap:wrap;gap:8px 40px;margin:14px 0 18px}.stats div{line-height:1.15}.stats strong{font-size:40px;font-stretch:80%;display:block}
 .trip{border-top:1px solid var(--line);padding:12px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.two{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:28px 44px;margin-top:20px}@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
 </style><div class="in pad">
-<h2>Trip reports</h2><p class="soft" style="margin-top:6px;max-width:66ch">Log every trip, including the ones with no wahoo. The blanks teach the app as much as the catches.</p>
+<h2>Trip reports</h2><p class="soft" style="margin-top:6px;max-width:66ch">This is your record, and a check on the forecast. Log the trips with no wahoo too. Reports only nudge the score slightly.</p>
 <div class="act"><button class="b p" id="add">Log a trip</button></div>
 <div class="stats" id="stats"></div>
 <div class="two"><div><h3>Your log</h3><p class="soft" id="logN" role="status"></p><ol id="log"></ol>
@@ -95,8 +95,9 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;text-deco
 <h2>How the score works</h2>
 <p>50 is an average Florida day and place. Every 12 points doubles the odds of a wahoo, so 62 is twice as good as 50 and 74 is four times. It ranks places and days. It is not a percent chance of catching one.</p>
 <h3>What goes in</h3><ul id="fac"></ul>
-<h3>How your trips change it</h3>
-<p>A report counts right away for spots within 60 nautical miles over the next 7 days. In the old catch records, that was the strongest signal of all. After that, places where you beat the forecast keep a small lift, and places that disappoint drop. With enough trips, the app also changes how much each factor matters. One lucky trip barely moves those weights.</p>
+<h3>How much your trips count</h3>
+<p>Very little, on purpose. The forecast comes from ocean conditions and past catch records, and it works the same with no trips logged. Your reports can move a nearby spot by about 4 points at most. How much each factor matters stays fixed until you have logged 30 trips, and can then shift by 25% at most.</p>
+<p>In the old catch records, recent catches nearby were the strongest signal. That came from many boats reporting at once, which one boat's log can't match.</p>
 <h3>What it can't tell you</h3>
 <p>The base numbers come from 27,681 commercial longline sets off Florida from 1992 to 2005, not from trolling boats. Season, area, moon and recent reports were tested on years the formula had not seen: the top-ranked fifth of sets held 59% of the sets that caught wahoo. Water color, color edges and temperature breaks were then checked against Florida sets matched with satellites: 14,790 with water color and 4,377 with temperature, from 1997 to 2005. They improved the ranking in later years only slightly. Anything marked "Not tested" is judgment from studies and captains, and your trips are the first check on it.</p>
 <p>Waves and wind come from forecast points spread along each coast, so conditions at your exact spot can differ. Read the <a href="https://www.weather.gov/marine/">marine forecast</a> before you leave.</p>
