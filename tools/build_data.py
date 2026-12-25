@@ -54,7 +54,7 @@ def detect(g, depth):
     f = np.where(ok, g, np.nan)
     an = f - median(f)
     noise = median(np.abs(an)) * 1.48
-    shore = nd.binary_dilation(depth <= 0, iterations=2)
+    shore = nd.binary_dilation(depth <= 0, iterations=4)   # land and surf bleed into nearby pixels
     w = ok & (an > np.maximum(5e-4, 5 * noise)) & (depth > 80) & ~shore & (nd.uniform_filter(ok * 1., 31) > .08)
     lab, n = nd.label(w, np.ones((3, 3)))
     size = nd.sum(w, lab, range(n + 1))
