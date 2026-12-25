@@ -1,0 +1,32 @@
+# Fetches ocean data that phones can't read directly and puts it on the "data" branch.
+# The app reads it from there. Runs by itself several times a day.
+name: Ocean data
+on:
+  schedule:
+    - cron: '23 9,15,21 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['tools/**', '.github/workflows/data.yml']
+permissions:
+  contents: write
+concurrency:
+  group: ocean-data
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -q numpy scipy pillow requests
+      - name: Bring back the last good data
+        run: git fetch -q --depth 1 origin data && mkdir -p out && git --work-tree=out checkout -q FETCH_HEAD -- . && git reset -q || mkdir -p out
+      - run: python tools/build_data.py out
+      - name: Publish to the data branch
+        run: |
+          cd out && rm -rf .git && git init -q -b data && git add -A
+          git -c user.name=github-actions -c user.email=actions@users.noreply.github.com commit -qm "Ocean data"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data
