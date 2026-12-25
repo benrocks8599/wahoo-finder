@@ -3,7 +3,7 @@
 Conditions come from the Navy HYCOM reanalysis (temperature at depth, sea height, currents), NCEP winds and
 NASA MUR surface temperature. Writes one row per set to sets.csv. The same kinds of data feed the live app.
 """
-import csv, datetime as dt, io, json, os, re, sys, threading, time, traceback
+import csv, datetime as dt, io, json, os, re, sys, time, traceback
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np, requests
 from PIL import Image
@@ -53,11 +53,11 @@ log('sets', len(sets), 'wahoo', sum(s['wahoo'] for s in sets), 'days', len(byday
 
 # ---- ocean model
 LA, LO = (23.0, 32.5), (-86.0, -76.0)
-loc = threading.local(); META = {}
+CACHE = {}; META = {}
 
 
 def ds(year):
-    c = loc.__dict__.setdefault('c', {})
+    c = CACHE
     if year not in c:
         for x in c.values():
             try: x.close()
@@ -88,7 +88,7 @@ def ocean(day):
         try:
             d = ds(y); T = fill(d['water_temp'][i, 1:23:3, m['y'], m['x']]); h_ = fill(d['surf_el'][i, m['y'], m['x']]); u = fill(d['water_u'][i, 0, m['y'], m['x']]); v = fill(d['water_v'][i, 0, m['y'], m['x']]); break
         except Exception:
-            loc.__dict__.get('c', {}).clear(); time.sleep(4 * (k + 1))
+            CACHE.clear(); time.sleep(4 * (k + 1))
     else: return
     lat, lon, dep = m['lat'], m['lon'], m['dep'][1:23:3]
     ky, kx = 60 * (lat[1] - lat[0]), 60 * (lon[1] - lon[0]) * np.cos(np.radians(lat))[:, None]        # nm per cell
@@ -108,14 +108,18 @@ for y in sorted({d[:4] for d in byday}): meta(int(y))
 done = [0]
 
 
-def run(day):
+def run(day):                       # in a worker process: the netCDF library is not thread safe
     try: ocean(day)
     except Exception: traceback.print_exc()
-    done[0] += 1
-    if done[0] % 200 == 0: log('ocean days', done[0], '/', len(byday))
+    return day, byday[day]
 
 
-with ThreadPoolExecutor(8) as ex: list(ex.map(run, sorted(byday)))
+import multiprocessing as mp
+with mp.get_context('fork').Pool(8) as pool:
+    for day, rows in pool.imap_unordered(run, sorted(byday), chunksize=25):
+        for s, q in zip(byday[day], rows): s.update(q)
+        done[0] += 1
+        if done[0] % 200 == 0: log('ocean days', done[0], '/', len(byday))
 log('with ocean', sum('spd' in s for s in sets))
 
 # ---- wind over the days before
