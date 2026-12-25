@@ -78,5 +78,11 @@ const LIVE = (() => {
     const [m, b] = await Promise.all([json(WEED + 'weed.json'), ok(WEED + 'weed.png').then(r => r.blob())]), i = await createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), c = document.createElement('canvas'); c.width = GW; c.height = GH;
     const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(i, 0, 0); return { ...m, px: x.getImageData(0, 0, GW, GH).data };
   }
-  return { forecast, currents, weed, tides, alerts, satellites, photo, STATIONS };
+  // Depth of the warm layer, from the Navy ocean forecast. Saved daily by the same job as the weedlines.
+  async function ocean() {
+    const [m, b] = await Promise.all([json(WEED + 'ocean.json'), ok(WEED + 'ocean.bin').then(r => r.arrayBuffer())]), a = new Int16Array(b), [nd, nf, ny, nx] = m.shape, k = m.fields.findIndex(f => f[0] === 'warm68');
+    if (k < 0 || a.length !== nd * nf * ny * nx) throw Error('ocean file');
+    return { made: m.made, warm(day, lat, lon) { const d = m.days.indexOf(day); if (d < 0) return null; const y = Math.round((m.lat[0] - lat) / (m.lat[0] - m.lat[1]) * (ny - 1)), x = Math.round((lon - m.lon[0]) / (m.lon[1] - m.lon[0]) * (nx - 1)); if (x < 0 || y < 0 || x >= nx || y >= ny) return null; const v = a[((d * nf + k) * ny + y) * nx + x]; return v === m.bad ? null : v / m.fields[k][1]; } };
+  }
+  return { forecast, currents, weed, ocean, tides, alerts, satellites, photo, STATIONS };
 })();

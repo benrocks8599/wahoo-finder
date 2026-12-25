@@ -1,6 +1,9 @@
 // Wahoo scoring engine, version 2, plus learning from logged trips.
 // Version 2: the temperature-break and color-edge weights come from Florida longline sets matched with satellite
-// data (1997-2005). Structure, current and weedline weights are judgment, from studies and captains.
+// data (1997-2005). Wreck, reef and weedline weights are judgment, from studies and captains.
+// Tested on 26,310 Florida sets (1994-2005) and left out because they did not improve the ranking in held-out years:
+// sea height and eddies, converging current, current speed and edges, steep slopes, how long an edge has held,
+// and wind over the three days before. See tools/research.
 const WM = (() => {
   const AVG = 0.0607;
   const BASE = {
@@ -24,7 +27,8 @@ const WM = (() => {
   const C = {
     temp: [[62, .1], [66, .4], [70, .75], [75, 1], [86, 1], [90, .8]],
     clar: [[.25, 1], [.35, .75], [.6, .45], [1, .2], [2, .1]],
-    depth: [[60, .1], [100, 1.2], [130, 1.5], [350, 1.5], [600, 1.1], [1000, 1], [2000, .9]]
+    depth: [[60, .1], [100, 1.2], [130, 1.5], [350, 1.5], [450, 1.35], [650, 1.3], [900, 1], [1250, .9]],
+    warm: [[250, 1.4], [400, 1.25], [550, 1], [656, .85]]
   };
   const CLOUD = .75; // water color hidden by cloud: between clean and green
   const has = v => v != null && !Number.isNaN(v);
@@ -40,9 +44,11 @@ const WM = (() => {
     if (has(p.edge)) f.edge = 1 + .3 * Math.exp(-p.edge / 4);
     // brk: how much the surface temperature varies within about 6 nm (90th minus 10th percentile, F)
     if (has(p.brk)) f.brk = Math.pow(1.35, Math.min(p.brk, 2.5) - .7);
-    // struct: 0-1, closeness to a charted wreck, reef or steep drop-off. It counts for more with current over it.
+    // warm: feet down to 68F water. Off northeast Florida, wahoo did better where the warm layer was thin. It did not
+    // help elsewhere. Only counts over deep water, where the longline sets were.
+    if (has(p.warm) && r === 'northeast' && p.depth > 450) f.warm = 1 + (curve(p.warm, C.warm) - 1) * Math.min((p.depth - 450) / 250, 1);
+    // struct: 0-1, closeness to a charted wreck or reef. It counts for more with current over it.
     if (has(p.struct) && p.struct > .02) f.struct = 1 + .3 * p.struct * (has(p.spd) ? .5 + .5 * Math.min(p.spd, 1) : .6);
-    if (has(p.shear)) f.curr = 1 + .15 * Math.min(p.shear / .1, 1);
     if (has(p.weed) && p.weed > .02) f.weed = 1 + .4 * p.weed;
     f.moon = Math.sqrt(MOON[Math.floor(phase(t.ms) * 8 + .5) % 8] / MEAN);
     if (has(t.press)) f.press = t.press <= -1.5 ? 1.17 : 1;
@@ -53,7 +59,7 @@ const WM = (() => {
   const bearing = (a, b, c, d) => (Math.atan2((d - b) * Math.cos((a + c) / 2 * Math.PI / 180), c - a) * 180 / Math.PI + 360) % 360;
 
   // ---- learning ----
-  const G = ['temp', 'clar', 'depth', 'edge', 'struct', 'weed', 'moon', 'press'], ALIAS = { shelf: 'depth', brk: 'edge', curr: 'struct' };
+  const G = ['temp', 'clar', 'depth', 'edge', 'struct', 'weed', 'moon', 'press'], ALIAS = { shelf: 'depth', warm: 'temp', brk: 'edge' };
   const ONE = Object.fromEntries(G.map(g => [g, 1]));
   const hit = t => t.out === 'caught' || t.out === 'seen';
   const vec = f => { const v = Object.fromEntries(G.map(g => [g, 0])); for (const k in f) if ((ALIAS[k] || k) in v) v[ALIAS[k] || k] += Math.log(f[k]); return v; };
