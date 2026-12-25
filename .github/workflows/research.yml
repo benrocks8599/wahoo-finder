@@ -1,10 +1,11 @@
-# One-time research job: tests forecast factors against old catch records. Only runs when its script changes or by hand.
+# Research job, kept for the record: tests forecast factors against old catch records.
+# match_catches.py takes about an hour. It runs only by hand; the wind step also runs when its script changes.
 name: Research
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['tools/research/**', '.github/workflows/research.yml']
+    paths: ['tools/research/wind_before.py']
 permissions:
   contents: write
 jobs:
@@ -16,8 +17,12 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - run: pip install -q numpy pillow requests netCDF4
-      - run: python tools/research/match_catches.py out
+      - if: github.event_name == 'workflow_dispatch'
+        run: python tools/research/match_catches.py out
+      - if: github.event_name == 'push'
+        run: git fetch -q --depth 1 origin research && mkdir -p out && git --work-tree=out checkout -q FETCH_HEAD -- . && git reset -q
+      - run: python tools/research/wind_before.py out
       - run: |
-          cd out && git init -q -b research && git add -A
+          cd out && rm -rf .git && git init -q -b research && git add -A
           git -c user.name=github-actions -c user.email=actions@users.noreply.github.com commit -qm "Matched catches"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" research
