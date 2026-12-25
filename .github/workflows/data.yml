@@ -21,10 +21,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
-      - run: pip install -q numpy scipy pillow requests
+      - run: pip install -q numpy scipy pillow requests netCDF4
       - name: Bring back the last good data
         run: git fetch -q --depth 1 origin data && mkdir -p out && git --work-tree=out checkout -q FETCH_HEAD -- . && git reset -q || mkdir -p out
       - run: rm -f out/*.npz out/*_raw.json && python tools/build_data.py out
+      - name: Ocean forecast (keeps the last good one if the server is down)
+        run: timeout 900 python tools/build_ocean.py out || echo 'ocean forecast skipped'
       - name: Publish to the data branch
         run: |
           cd out && rm -rf .git && git init -q -b data && git add -A
