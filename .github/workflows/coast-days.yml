@@ -1,0 +1,22 @@
+# Research job, kept for the record: daily sea temperature and weather off each Florida coast.
+name: Coast days
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['tools/research/coast_days.py']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -q requests && mkdir -p out && python tools/research/coast_days.py out
+      - run: |
+          cd out && git init -q -b research-days && git add -A
+          git -c user.name=github-actions -c user.email=actions@users.noreply.github.com commit -qm "Coast days"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" research-days
