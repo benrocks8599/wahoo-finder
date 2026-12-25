@@ -229,7 +229,7 @@ async function liveTide() { try { const p = S.port, t0 = today(), t = await LIVE
 async function liveAlerts() { try { const s = solve(week()[0]).spots[0], p = PORTS[S.port], a = s ? await LIVE.alerts(s.lat, s.lon).catch(() => LIVE.alerts(p[1], p[2])) : []; $('alert').hidden = !a.length; $('alert').firstElementChild.textContent = `Weather Service, near today's best spot: ${a.map(q => `${q.name}${q.until ? ' until ' + new Date(q.until).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : ''}`).join('; ')}.`; } catch { $('alert').hidden = true; } }
 async function goLive() {
   fresh('Getting the latest forecast and satellite passes…'); const miss = [];
-  try { const f = await LIVE.forecast(); feed = { ...f, tide0: feed.tide0, tides: feed.tides, sst: feed.sst, sat: feed.sat }; rev++; refresh(); await liveTide(); } catch { miss.push('sea forecast'); }
+  try { const f = await LIVE.forecast().catch(() => new Promise(r => setTimeout(r, 3000)).then(LIVE.forecast)); feed = { ...f, tide0: feed.tide0, tides: feed.tides, sst: feed.sst, sat: feed.sat }; rev++; refresh(); await liveTide(); } catch { miss.push('sea forecast'); }
   try { const s = await LIVE.satellites(); if (s.sst || s.chl) { G = makeGrid(s); dist = sail(S.port); rev++; satNote = `Water temperature from ${s.sst ? s.sstDay : feed.sst}, water color from ${s.chl ? s.chlDay : feed.sat}.`; refresh(); } if (!s.sst || !s.chl) miss.push(s.sst ? 'water color' : 'satellite'); } catch { miss.push('satellite'); }
   fresh(); if (miss.length) $('fresh').firstElementChild.textContent += ` No connection to the newest ${miss.join(' and ')} data, so older data is shown.`;
   liveAlerts(); LIVE.photo().then(p => { if (p) { P = p.img; photoDay = p.day; $('key').innerHTML = KEYS[layer](); draw(); } }).catch(() => {});
@@ -246,6 +246,9 @@ async function start(was) {
     if (HOSTED) goLive();
   } catch (e) { console.error(e); $('head').textContent = 'The water data did not load'; $('sub').textContent = 'Check your connection and reopen the app.'; fresh('No data loaded.'); }
 }
+// A home screen app can sit paused for hours. Reload when it comes back with old data, unless a trip is being typed.
+const opened = Date.now(), openedDay = today();
+document.addEventListener('visibilitychange', () => { if (HOSTED && document.visibilityState === 'visible' && !$('dlg').open && !$('paste').value && (Date.now() - opened > 36e5 || today() !== openedDay)) location.reload(); });
 window.__wahoo = { rate, solve, WM, get state() { return { G, dist, feed, trips, L, S, day }; } };
 const hot = window.claude?.hot; hot?.snapshot?.(snap); if (hot?.ready) hot.ready(start); else start(hot?.data ?? {});
 }
