@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['tools/**', '.github/workflows/data.yml']
+    paths: ['tools/*.py', '.github/workflows/data.yml']
 permissions:
   contents: write
 concurrency:

@@ -1,0 +1,23 @@
+# One-time research job: tests forecast factors against old catch records. Only runs when its script changes or by hand.
+name: Research
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['tools/research/**', '.github/workflows/research.yml']
+permissions:
+  contents: write
+jobs:
+  match:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -q numpy pillow requests netCDF4
+      - run: python tools/research/match_catches.py out
+      - run: |
+          cd out && git init -q -b research && git add -A
+          git -c user.name=github-actions -c user.email=actions@users.noreply.github.com commit -qm "Matched catches"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" research
