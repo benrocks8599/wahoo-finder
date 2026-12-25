@@ -1,4 +1,6 @@
-// Wahoo scoring engine. Same numbers as wahoo_model.py, plus learning from logged trips.
+// Wahoo scoring engine, version 2, plus learning from logged trips.
+// Version 2: the temperature-break and color-edge weights come from Florida longline sets matched with satellite
+// data (1997-2005). Structure, current and weedline weights are judgment, from studies and captains.
 const WM = (() => {
   const AVG = 0.0607;
   const BASE = {
@@ -35,8 +37,13 @@ const WM = (() => {
       f.depth = curve(p.depth, C.depth);
       if (p.depth <= 350 && SHELF[r][0].includes(t.month)) f.shelf = SHELF[r][1];
     }
-    if (has(p.edge)) f.edge = 1 + .4 * Math.exp(-p.edge / 4);
-    if (has(p.brk)) f.brk = 1 + .3 * Math.min(p.brk / .3, 1);
+    if (has(p.edge)) f.edge = 1 + .3 * Math.exp(-p.edge / 4);
+    // brk: how much the surface temperature varies within about 6 nm (90th minus 10th percentile, F)
+    if (has(p.brk)) f.brk = Math.pow(1.35, Math.min(p.brk, 2.5) - .7);
+    // struct: 0-1, closeness to a charted wreck, reef or steep drop-off. It counts for more with current over it.
+    if (has(p.struct) && p.struct > .02) f.struct = 1 + .3 * p.struct * (has(p.spd) ? .5 + .5 * Math.min(p.spd, 1) : .6);
+    if (has(p.shear)) f.curr = 1 + .15 * Math.min(p.shear / .1, 1);
+    if (has(p.weed) && p.weed > .02) f.weed = 1 + .4 * p.weed;
     f.moon = Math.sqrt(MOON[Math.floor(phase(t.ms) * 8 + .5) % 8] / MEAN);
     if (has(t.press)) f.press = t.press <= -1.5 ? 1.17 : 1;
     return f;
@@ -46,10 +53,10 @@ const WM = (() => {
   const bearing = (a, b, c, d) => (Math.atan2((d - b) * Math.cos((a + c) / 2 * Math.PI / 180), c - a) * 180 / Math.PI + 360) % 360;
 
   // ---- learning ----
-  const G = ['temp', 'clar', 'depth', 'edge', 'moon', 'press'], ALIAS = { shelf: 'depth', brk: 'edge' };
+  const G = ['temp', 'clar', 'depth', 'edge', 'struct', 'weed', 'moon', 'press'], ALIAS = { shelf: 'depth', brk: 'edge', curr: 'struct' };
   const ONE = Object.fromEntries(G.map(g => [g, 1]));
   const hit = t => t.out === 'caught' || t.out === 'seen';
-  const vec = f => { const v = Object.fromEntries(G.map(g => [g, 0])); for (const k in f) v[ALIAS[k] || k] += Math.log(f[k]); return v; };
+  const vec = f => { const v = Object.fromEntries(G.map(g => [g, 0])); for (const k in f) if ((ALIAS[k] || k) in v) v[ALIAS[k] || k] += Math.log(f[k]); return v; };
   // Weights start at the research values (1) and move only as far as your own trips justify.
   function learn(trips) {
     const own = trips.filter(t => t.kind !== 'heard' && t.f && t.base), K = G.length + 1;
@@ -83,8 +90,11 @@ const WM = (() => {
     if (den > 0) f.local = Math.max(.5, Math.min(2.5, Math.exp(num / (den + 1 / .36))));
     return { f, n, w };
   }
-  const score = lo => Math.max(0, Math.min(100, 50 + 12 * (lo - logit(AVG)) / Math.LN2));
+  const score = lo => 50 + 12 * (lo - logit(AVG)) / Math.LN2;
+  // Hour of day: captains' rules, not tested on catches. Minutes are local clock time.
+  const ramp = (m, a, b, e) => Math.max(0, Math.min(1, (m - a + e) / e, (b + e - m) / e));
+  const hour = (m, up, dn, tides) => ({ light: 1 + .3 * ramp(m, up - 45, up + 75, 30) + .15 * ramp(m, dn - 60, dn + 20, 30), tide: 1 + .1 * Math.max(0, ...tides.map(t => ramp(m, t - 45, t + 45, 45))) });
   const lodds = (base, f, w = ONE) => { let v = logit(base); for (const k in f) v += Math.log(f[k]) * (w[ALIAS[k] || k] ?? 1); return v; };
-  return { AVG, BASE, C, CLOUD, G, ALIAS, ONE, region, curve, phase, factors, baseOf, nm, bearing, learn, reports, score, lodds, logit, hit };
+  return { AVG, BASE, C, CLOUD, G, ALIAS, ONE, region, curve, phase, factors, baseOf, nm, bearing, learn, reports, score, hour, lodds, logit, hit };
 })();
 if (typeof module !== 'undefined') module.exports = WM;

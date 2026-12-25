@@ -1,25 +1,17 @@
-# Wahoo finder, live version
+# Wahoo finder
 
-This folder is the whole app. It needs no server code and no API keys. Put it on any web host that uses https, and it loads live data by itself.
+A phone app that ranks wahoo spots off Florida. Live at https://benrocks8599.github.io/wahoo-finder/
 
-## Put it online (free)
+On iPhone, open it in Safari and use Share, then Add to Home Screen. On Android, open it in Chrome and choose Add to Home screen.
 
-1. Go to https://app.netlify.com/drop and sign in.
-2. Drag this unzipped folder onto the page.
-3. Open the address it gives you on your phone.
+| File | What it does |
+|---|---|
+| `model.js` | The scoring formula and how it learns from trips |
+| `live.js` | Live data: waves, wind, current, tides, alerts, satellites, weedlines |
+| `app.js`, `index.html` | The screens and the map |
+| `structure.json` | Charted wrecks (NOAA charts) and artificial reefs (NOAA list), 75 to 700 ft |
+| `tools/build_data.py` | Finds weedlines in satellite passes. Runs three times a day under Actions and saves to the `data` branch |
 
-GitHub Pages and Cloudflare Pages work too.
+If the weedline date in the app stops moving, open the Actions tab, choose Ocean data and press Run workflow. GitHub pauses scheduled jobs in projects that go 60 days with no changes.
 
-## Put it on your phone
-
-- iPhone: open the address in Safari, tap Share, then Add to Home Screen.
-- Android: open it in Chrome, tap the menu, then Add to Home screen or Install app.
-
-Open it once on shore before you leave. It keeps the last data it loaded, so it still opens with no signal.
-
-## Good to know
-
-- Trips are saved on each phone. Use "Move the log to another phone" on the Trips page to copy them across.
-- Opening index.html straight from a file does not work. It has to be on a web host.
-- Open-Meteo's free service is for non-commercial use. Selling the app would need their paid plan.
-- model.js holds the scoring formula, live.js the data sources, app.js the screens.
+Trips are saved on each phone and are not sent here. Open-Meteo's free service is for non-commercial use.

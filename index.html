@@ -28,12 +28,13 @@ input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--hot)}
 .top::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(97deg,#0000 0 34px,#06296a 34px 46px,#0000 46px 61px,#06296a 61px 68px);-webkit-mask:linear-gradient(90deg,#0000 35%,#000);mask:linear-gradient(90deg,#0000 35%,#000)}
 .top .in{position:relative}.top p{margin-top:8px;max-width:60ch;color:#e3ecfb}
 .note{background:var(--wash);padding-block:9px;font-size:15px}.note.warn{background:#8c1116;color:#fff}
-.set{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 22px;padding-block:14px}.set label{display:flex;justify-content:space-between;gap:8px;font-size:15px}.set output{font-weight:700;white-space:nowrap}.set select{margin-top:2px}
-@media(max-width:760px){.set{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.port{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end;padding-top:14px}.set{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 22px;padding-bottom:14px}.set label{display:flex;justify-content:space-between;gap:8px;font-size:15px}.set output{font-weight:700;white-space:nowrap}.set select{margin-top:2px}
+@media(max-width:760px){.set{grid-template-columns:minmax(0,1fr)}}
 .days{display:flex;gap:6px;overflow-x:auto;padding:2px 16px 12px;scroll-snap-type:x proximity;max-width:1240px;margin:auto}
 .days button{flex:1 0 88px;scroll-snap-align:start;border:1px solid var(--line);background:var(--bg);padding:8px 6px;display:grid;gap:1px;justify-items:center;line-height:1.25;font-size:14px;min-height:92px;align-content:start}
 .days b{font-size:24px;font-stretch:80%}.days button[aria-pressed=true]{outline:3px solid var(--hot);outline-offset:-3px}
 .go{color:var(--ok);font-weight:650}.rough{color:var(--mid);font-weight:650}.stay{color:var(--bad);font-weight:650}
+#go{border:2px solid var(--hot);padding:12px 14px;margin:2px 0 14px}#go:empty{display:none}#go .gps{font-size:clamp(25px,7.2vw,38px);font-weight:750;font-stretch:80%;line-height:1.15}#go .act{margin-top:8px}.more{margin-top:10px}.more li{border-top:1px solid var(--line)}.more button{border:0;background:none;width:100%;min-height:44px;display:grid;grid-template-columns:22px minmax(0,1fr) auto;text-align:left;align-items:center;padding:0;font-weight:600}.more b,.more strong{color:var(--hot)}
 .far{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:15px;padding-bottom:14px}.far input{width:auto}
 </style>
 <header class="top"><div class="in"><h1 id="head">Finding the best day</h1><p id="sub">Reading the water data.</p></div></header>
@@ -42,13 +43,15 @@ input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--hot)}
 
 <main>
 <section id="plan">
-<div class="in set">
-<div><label for="port">Leaving from</label><select id="port"></select></div>
+<div class="in port"><div><label for="port">Leaving from</label><select id="port"></select></div><button class="b" id="me" type="button">Use my location</button></div>
+<p class="in soft" id="meN" role="status"></p>
+<details class="in"><summary id="setS">Trip settings</summary><div class="set">
 <div><label for="range">Farthest run <output id="rangeO"></output></label><input type="range" id="range" min="10" max="120" step="5" value="80"></div>
 <div><label for="seas">Seas you'll run in <output id="seasO"></output></label><input type="range" id="seas" min="1" max="8" step="0.5" value="4"></div>
 <div><label for="kts">Cruise speed <output id="ktsO"></output></label><input type="range" id="kts" min="10" max="45" step="1" value="25"></div>
-</div>
+</div></details>
 <div class="days" id="days" aria-label="Day"></div>
+<div class="in"><div id="go"></div></div>
 <div class="in far"><label for="date">Or any date</label><input type="date" id="date"><span class="soft" id="farN">Past the forecast, only season, moon and depth count.</span></div>
 <style>
 .grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:26px;align-items:start}
@@ -63,13 +66,14 @@ input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--hot)}
 .act{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.act a{display:inline-flex;align-items:center}
 summary{cursor:pointer;min-height:44px;display:flex;align-items:center;text-decoration:underline;text-underline-offset:3px}
 .fx{display:grid;grid-template-columns:minmax(0,1fr) 92px 44px;gap:3px 10px;font-size:14px;align-items:center}.fx i{height:10px;position:relative;background:linear-gradient(90deg,#0000 49%,var(--soft) 49% 51%,#0000 51%)}.fx i::after{content:"";position:absolute;top:0;bottom:0;left:var(--l);width:var(--w);background:var(--c)}.fx span:nth-child(3n){text-align:right}
-.hrs{background:var(--wash);padding:14px 16px;margin-bottom:6px}.tl{position:relative;height:40px;margin:10px 0 22px;background:light-dark(#d2e2ec,#1c313d)}.tl i{position:absolute;top:0;bottom:0;background:var(--hotbg)}.tl u{position:absolute;top:0;bottom:0;width:2px;background:var(--ink)}.tl span{position:absolute;top:42px;font-size:13px;transform:translateX(-50%);white-space:nowrap;color:var(--soft)}
+.hrs{background:var(--wash);padding:14px 16px;margin-bottom:6px}.hb{display:flex;gap:3px;height:150px;margin-top:10px}.hb div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;font-size:13px;line-height:1.3}.hb i{display:block;width:100%;background:light-dark(#9dbccd,#3b5a6b)}.hb .pk i{background:var(--hotbg)}.hb em{font-style:normal;font-stretch:80%}.hb .pk em{font-weight:750;color:var(--hot)}.hb span{color:var(--soft)}
+.steps li{border-top:1px solid var(--line);padding:8px 0}.steps b{display:inline-block;min-width:78px}.sq{display:inline-block;width:14px;height:14px;margin-right:6px;vertical-align:-2px;border:1px solid #0e1f2b80}#weeds{margin-top:16px}#weeds li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;border-top:1px solid var(--line);padding:10px 0}.tag{font-style:normal;font-weight:500;font-size:13px;color:var(--soft);margin-left:6px}
 @media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}.map{height:58vh}}
 </style>
 <div class="in grid">
 <div><div class="map"><canvas id="cv" role="img" aria-label="Map of predicted wahoo spots"></canvas><div class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button></div><div class="read"><span id="read" aria-live="polite">Loading the map…</span><button id="logPin" hidden>Log a trip here</button></div></div>
-<div class="seg" id="layers"></div><div class="key" id="key"></div></div>
-<div><h2 id="spotH">Best spots</h2><p class="soft" id="spotN" style="margin:4px 0 12px"></p><div class="hrs" id="hrs"></div><ol id="spots"></ol></div>
+<div class="seg" id="layers"></div><div class="key" id="key"></div><div id="weeds" hidden></div></div>
+<div><h2 id="spotH">Best spots</h2><p class="soft" id="spotN" style="margin:4px 0 12px"></p><ol id="spots"></ol><div class="hrs" id="hrs"></div></div>
 </div>
 </section>
 
@@ -94,11 +98,11 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;text-deco
 <h3>How your trips change it</h3>
 <p>A report counts right away for spots within 60 nautical miles over the next 7 days. In the old catch records, that was the strongest signal of all. After that, places where you beat the forecast keep a small lift, and places that disappoint drop. With enough trips, the app also changes how much each factor matters. One lucky trip barely moves those weights.</p>
 <h3>What it can't tell you</h3>
-<p>The base numbers come from 27,681 commercial longline sets off Florida from 1992 to 2005, not from trolling boats. Season, area, moon and recent reports were tested on years the formula had not seen: the top-ranked fifth of sets held 59% of the sets that caught wahoo. Temperature, water color, depth and the captains' rules have not been tested that way.</p>
+<p>The base numbers come from 27,681 commercial longline sets off Florida from 1992 to 2005, not from trolling boats. Season, area, moon and recent reports were tested on years the formula had not seen: the top-ranked fifth of sets held 59% of the sets that caught wahoo. Water color, color edges and temperature breaks were then checked against Florida sets matched with satellites: 14,790 with water color and 4,377 with temperature, from 1997 to 2005. They improved the ranking in later years only slightly. Anything marked "Not tested" is judgment from studies and captains, and your trips are the first check on it.</p>
 <p>Waves and wind come from forecast points spread along each coast, so conditions at your exact spot can differ. Read the <a href="https://www.weather.gov/marine/">marine forecast</a> before you leave.</p>
 <p>The app skips a box around the Tortugas no-fishing reserves and water near the Bahamas line, using rough boundaries. No other closed area is drawn. Check your plotter and <a href="https://myfwc.com/fishing/saltwater/recreational/">FWC rules</a>.</p>
 <h3>Where the data comes from</h3>
-<p>Waves, currents and wind: <a href="https://open-meteo.com/">Open-Meteo</a>. Tides: <a href="https://tidesandcurrents.noaa.gov/">NOAA Tides and Currents</a>. Water color, photo and temperature: <a href="https://worldview.earthdata.nasa.gov/">NASA satellites</a>. Depth: NOAA ETOPO 2022. Catch records: <a href="https://obis.org/">NOAA longline logbooks through OBIS</a>.</p>
+<p>Waves, currents and wind: <a href="https://open-meteo.com/">Open-Meteo</a>. Tides: <a href="https://tidesandcurrents.noaa.gov/">NOAA Tides and Currents</a>. Water color, photo and temperature: <a href="https://worldview.earthdata.nasa.gov/">NASA satellites</a>. Depth: NOAA ETOPO 2022. Weedlines: <a href="https://cwcgom.aoml.noaa.gov/erddap/griddap/noaa_aoml_atlantic_oceanwatch_AFAI_1D.html">University of South Florida floating algae index, through NOAA</a>. Wrecks: NOAA electronic charts. Reefs: NOAA's artificial reef list. Catch records: <a href="https://obis.org/">NOAA longline logbooks through OBIS</a>.</p>
 </div></section>
 </main>
 

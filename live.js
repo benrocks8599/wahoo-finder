@@ -61,5 +61,22 @@ const LIVE = (() => {
     return { sst, sstDay, chl: used.length ? fin(s, c, v => 10 ** v) : null, chlDay: used.length > 1 ? `${used[used.length - 1]} to ${used[0]}` : used[0] };
   }
   async function photo() { for (const k of [0, 1, 2]) { const b = await bitmap('VIIRS_NOAA21_CorrectedReflectance_TrueColor', back(k), 1120, 1350, 'jpeg').catch(() => null); if (!b) continue; const c = document.createElement('canvas'); c.width = 28; c.height = 34; const x = c.getContext('2d'); x.drawImage(b, 0, 0, 28, 34); const d = x.getImageData(0, 0, 28, 34).data; let dark = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] < 30) dark++; if (dark < 95) return { img: b, day: nice(back(k)) }; } return null; }
-  return { forecast, tides, alerts, satellites, photo, STATIONS };
+  // Surface current every 6 hours on a regular grid, in knots east and north.
+  async function currents(wet) {
+    const la = [], lo = []; for (let a = 24.4; a < 31.1; a += .4) la.push(+a.toFixed(2)); for (let o = -84.4; o < -78.8; o += .45) lo.push(+o.toFixed(2));
+    const pts = []; la.forEach((a, y) => lo.forEach((o, x) => { if (wet(a, o)) pts.push([a, o, y * lo.length + x]); }));
+    const half = Math.ceil(pts.length / 2), ask = p => json(`https://marine-api.open-meteo.com/v1/marine?latitude=${p.map(q => q[0])}&longitude=${p.map(q => q[1])}&hourly=ocean_current_velocity,ocean_current_direction&temporal_resolution=hourly_6&past_days=3&forecast_days=8&wind_speed_unit=kn&timezone=GMT`);
+    const j = (await Promise.all([ask(pts.slice(0, half)), ask(pts.slice(half))])).flat(), t0 = Date.parse(j[0].hourly.time[0] + 'Z'), nt = j[0].hourly.time.length, n = la.length * lo.length;
+    const u = Array.from({ length: nt }, () => new Float32Array(n).fill(NaN)), v = u.map(() => new Float32Array(n).fill(NaN));
+    j.forEach((q, i) => { for (let t = 0; t < nt; t++) { const s = q.hourly.ocean_current_velocity[t], d = q.hourly.ocean_current_direction[t] * Math.PI / 180; if (q.hourly.ocean_current_velocity[t] != null) { u[t][pts[i][2]] = s * Math.sin(d); v[t][pts[i][2]] = s * Math.cos(d); } } });
+    for (const f of [...u, ...v]) { const src = f.slice(); for (let y = 0; y < la.length; y++) for (let x = 0; x < lo.length; x++) { if (!Number.isNaN(src[y * lo.length + x])) continue; let s = 0, w = 0; for (let b = 0; b < la.length; b++) for (let a = 0; a < lo.length; a++) { const z = src[b * lo.length + a]; if (Number.isNaN(z)) continue; const q = 1 / ((a - x) ** 2 + (b - y) ** 2) ** 2; s += q * z; w += q; } f[y * lo.length + x] = w ? s / w : 0; } }
+    return { la, lo, t0, step: 216e5, u, v };
+  }
+  // Weedlines: built a few times a day by the job in this project, because phones can't read the source directly.
+  const WEED = 'https://raw.githubusercontent.com/benrocks8599/wahoo-finder/data/';
+  async function weed() {
+    const [m, b] = await Promise.all([json(WEED + 'weed.json'), ok(WEED + 'weed.png').then(r => r.blob())]), i = await createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), c = document.createElement('canvas'); c.width = GW; c.height = GH;
+    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(i, 0, 0); return { ...m, px: x.getImageData(0, 0, GW, GH).data };
+  }
+  return { forecast, currents, weed, tides, alerts, satellites, photo, STATIONS };
 })();

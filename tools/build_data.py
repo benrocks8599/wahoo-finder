@@ -58,11 +58,12 @@ def detect(g, depth):
     w = ok & (an > np.maximum(5e-4, 5 * noise)) & (depth > 80) & ~shore & (nd.uniform_filter(ok * 1., 31) > .08)
     lab, n = nd.label(w, np.ones((3, 3)))
     size = nd.sum(w, lab, range(n + 1))
-    return an, w & (size[lab] >= 2), ok                     # single pixels are mostly noise
+    return an, w & (size[lab] >= 3), ok                     # one or two pixels are mostly noise
 
 
 def app_depth():
-    b = np.array(Image.open(HERE + '/../water.png').convert('RGB'))[:, :, 2].astype(float) * 5
+    p = np.array(Image.open(HERE + '/../water.png').convert('RGB')).astype(float)
+    b = np.where(p[:, :, 1] == 0, 0, np.maximum(p[:, :, 2] * 5, 1))      # green 0 marks land
     y = ((np.arange(H) + .5) * b.shape[0] / H).astype(int)
     x = ((np.arange(W) + .5) * b.shape[1] / W).astype(int)
     return b[y][:, x]
