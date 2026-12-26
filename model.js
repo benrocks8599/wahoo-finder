@@ -28,14 +28,14 @@ const WM = (() => {
   }
   const phase = ms => { const v = (ms / 864e5 + 2440587.5 - 2451550.26) / 29.530588853 % 1; return v < 0 ? v + 1 : v; };
   const C = {
-    temp: [[62, .1], [66, .4], [70, .75], [75, 1], [86, 1], [90, .8]],
+    temp: [[62, .3], [66, .6], [70, 1], [86, 1], [90, .9]],
     clar: [[.25, 1], [.35, .75], [.6, .45], [1, .2], [2, .1]],
     depth: [[60, .1], [100, 1.2], [130, 1.5], [350, 1.5], [450, 1.35], [650, 1.3], [900, 1], [1250, .9]],
     warm: [[250, 1.4], [400, 1.25], [550, 1], [656, .85]]
   };
   const CLOUD = .75; // water color hidden by cloud: between clean and green
   const has = v => v != null && !Number.isNaN(v);
-  // p: {lat,lon,sst,chl,cloud,depth,edge,brk}  t: {ms,month,press}
+  // p: {lat,lon,sst,chl,cloud,depth,edge,brk}  t: {ms,month,press,wind}
   function factors(p, t) {
     const f = {}, r = region(p.lat, p.lon);
     if (has(p.sst)) f.temp = curve(p.sst, C.temp);
@@ -53,7 +53,10 @@ const WM = (() => {
     if (has(p.struct) && p.struct > .02) f.struct = 1 + .3 * p.struct * (has(p.spd) ? .5 + .5 * Math.min(p.spd, 1) : .6);
     if (has(p.weed) && p.weed > .02) f.weed = 1 + .4 * p.weed;
     f.moon = Math.sqrt(MOON[Math.floor(phase(t.ms) * 8 + .5) % 8] / MEAN);
-    if (has(t.press)) f.press = t.press <= -1.5 ? 1.17 : 1;
+    // Weather, from 82,000 trolling and charter interviews: windy days did worse, and so did days when the barometer
+    // jumped behind a front. A falling barometer made no difference. wind: the day's top sustained speed, knots.
+    if (has(t.wind)) f.wind = Math.exp(-.06 * Math.max(0, Math.min(12, t.wind - 15)));
+    if (has(t.press)) f.press = t.press > 3 ? .8 : 1;
     return f;
   }
   // Areas fade into each other instead of changing at a line.
@@ -67,7 +70,7 @@ const WM = (() => {
   const bearing = (a, b, c, d) => (Math.atan2((d - b) * Math.cos((a + c) / 2 * Math.PI / 180), c - a) * 180 / Math.PI + 360) % 360;
 
   // ---- learning ----
-  const G = ['temp', 'clar', 'depth', 'edge', 'struct', 'weed', 'moon', 'press'], ALIAS = { warm: 'temp', brk: 'edge' };
+  const G = ['temp', 'clar', 'depth', 'edge', 'struct', 'weed', 'moon', 'press'], ALIAS = { warm: 'temp', brk: 'edge', wind: 'press' };
   const ONE = Object.fromEntries(G.map(g => [g, 1]));
   const hit = t => t.out === 'caught' || t.out === 'seen';
   const vec = f => { const v = Object.fromEntries(G.map(g => [g, 0])); for (const k in f) if ((ALIAS[k] || k) in v) v[ALIAS[k] || k] += Math.log(f[k]); return v; };
