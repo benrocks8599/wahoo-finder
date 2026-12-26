@@ -1,19 +1,22 @@
-// Wahoo scoring engine, version 2, plus learning from logged trips.
-// Version 2: the temperature-break and color-edge weights come from Florida longline sets matched with satellite
+// Wahoo scoring engine, version 3, plus learning from logged trips.
+// Season and area come from trolling and charter trips. The temperature-break and color-edge weights come from Florida longline sets matched with satellite
 // data (1997-2005). Wreck, reef and weedline weights are judgment, from studies and captains.
 // Tested on 26,310 Florida sets (1994-2005) and left out because they did not improve the ranking in held-out years:
 // sea height and eddies, converging current, current speed and edges, steep slopes, how long an edge has held,
 // and wind over the three days before. See tools/research.
 const WM = (() => {
-  const AVG = 0.0607;
+  // Season and area: share of Florida boat trips for offshore fish that caught wahoo, by month, from NOAA's angler
+  // survey (1990-2026, 82,878 interviews, 2,273 with wahoo). Months are smoothed with their neighbors and pulled toward
+  // the area's average where trips are few. It replaced a longline curve that peaked in July and ranked these trips
+  // worse than chance (AUC 0.45; this one 0.63 in years it had not seen). The Gulf had only 10 wahoo, so it is flat.
+  const AVG = 0.028;
   const BASE = {
-    gulf_east: [6.7, 5.6, 5.2, 6.9, 12.7, 21.9, 25.8, 20.0, 12.0, 7.9, 6.9, 7.1],
-    keys_south: [2.7, 2.2, 2.1, 2.8, 5.4, 9.8, 11.9, 8.9, 5.1, 3.2, 2.8, 2.9],
-    straits: [3.3, 2.7, 2.5, 3.4, 6.4, 11.7, 14.1, 10.5, 6.1, 3.9, 3.4, 3.5],
-    se_central: [2.7, 2.2, 2.1, 2.8, 5.3, 9.8, 11.8, 8.8, 5.0, 3.2, 2.8, 2.9],
-    northeast: [3.9, 3.3, 3.0, 4.1, 7.7, 13.8, 16.6, 12.5, 7.3, 4.7, 4.1, 4.2]
+    gulf_east: Array(12).fill(1.9),
+    keys_south: [4.9, 5.3, 5.1, 3.7, 2.4, 2.0, 2.4, 3.5, 5.4, 5.7, 5.0, 4.8],
+    straits: [3.4, 3.6, 3.6, 2.9, 2.0, 1.7, 2.1, 3.0, 4.3, 4.7, 3.8, 3.4],
+    se_central: [2.3, 2.3, 2.3, 1.9, 1.4, 1.3, 1.6, 2.2, 2.8, 3.4, 3.2, 2.6],
+    northeast: [12.2, 10.1, 6.7, 5.6, 5.3, 4.5, 4.2, 5.3, 6.0, 6.3, 7.6, 10.9]
   };
-  const SHELF = { gulf_east: [[12, 1, 2], 1.3], keys_south: [[10, 11, 12, 1, 2], 1.5], straits: [[10, 11, 12, 1, 2], 1.5], se_central: [[7, 8, 9], 1.3], northeast: [[11, 12, 1, 2, 3], 2] };
   const MOON = [1, .85, .83, 1.23, 1.58, 1.4, .98, 1.09], SHARE = [.089, .106, .136, .159, .148, .147, .122, .093];
   const MEAN = Math.exp(SHARE.reduce((s, v, i) => s + v * Math.log(MOON[i]), 0));
   const logit = p => Math.log(p / (1 - p)), sig = x => 1 / (1 + Math.exp(-x));
@@ -39,7 +42,6 @@ const WM = (() => {
     if (has(p.chl)) f.clar = curve(p.chl, C.clar); else if (p.cloud) f.clar = CLOUD;
     if (has(p.depth)) {
       f.depth = curve(p.depth, C.depth);
-      if (p.depth <= 350 && SHELF[r][0].includes(t.month)) f.shelf = SHELF[r][1];
     }
     if (has(p.edge)) f.edge = 1 + .3 * Math.exp(-p.edge / 4);
     // brk: how much the surface temperature varies within about 6 nm (90th minus 10th percentile, F)
@@ -54,12 +56,18 @@ const WM = (() => {
     if (has(t.press)) f.press = t.press <= -1.5 ? 1.17 : 1;
     return f;
   }
-  const baseOf = (p, t) => BASE[region(p.lat, p.lon)][t.month - 1] / 100;
+  // Areas fade into each other instead of changing at a line.
+  const baseOf = (p, t) => {
+    const L = r => Math.log(BASE[r][t.month - 1]), mix = (a, b, x) => a + (b - a) * Math.max(0, Math.min(1, x));
+    const west = mix(L('keys_south'), L('gulf_east'), (p.lat - 24.6) / .8);
+    const east = p.lat < 27 ? mix(L('straits'), L('se_central'), (p.lat - 25.2) / .8) : mix(L('se_central'), L('northeast'), (p.lat - 28.2) / 1.6);
+    return Math.exp(mix(west, east, (p.lon + 81.6) / .8)) / 100;
+  };
   const nm = (a, b, c, d) => Math.hypot((a - c) * 60, (b - d) * 60 * Math.cos((a + c) / 2 * Math.PI / 180));
   const bearing = (a, b, c, d) => (Math.atan2((d - b) * Math.cos((a + c) / 2 * Math.PI / 180), c - a) * 180 / Math.PI + 360) % 360;
 
   // ---- learning ----
-  const G = ['temp', 'clar', 'depth', 'edge', 'struct', 'weed', 'moon', 'press'], ALIAS = { shelf: 'depth', warm: 'temp', brk: 'edge' };
+  const G = ['temp', 'clar', 'depth', 'edge', 'struct', 'weed', 'moon', 'press'], ALIAS = { warm: 'temp', brk: 'edge' };
   const ONE = Object.fromEntries(G.map(g => [g, 1]));
   const hit = t => t.out === 'caught' || t.out === 'seen';
   const vec = f => { const v = Object.fromEntries(G.map(g => [g, 0])); for (const k in f) if ((ALIAS[k] || k) in v) v[ALIAS[k] || k] += Math.log(f[k]); return v; };
